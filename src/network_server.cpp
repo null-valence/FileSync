@@ -1,4 +1,3 @@
-
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -8,6 +7,8 @@
 #include <iostream>
 
 #include "connection.h"
+#include "roots.h"
+#include "file_transfer.h"
 
 constexpr int PORT = 5000;
 
@@ -65,9 +66,9 @@ int main() {
     }
 
     if (message == "PING") {
-        std::cout << "Received: " << message;
+        std::cout << "Received: " << message << '\n';
 
-        if (!connection.send_all("PONG")) {
+        if (!connection.send_message("PONG")) {
             std::cerr << "Failed to send response.\n";
             close(server_fd);
             return 1;
@@ -75,13 +76,28 @@ int main() {
 
         std::cout << "Sent: PONG\n";
     } else if (message.starts_with("GET ")) {
-        if (!connection.send_all("ERR Not implemented")) {
-            std::cerr << "Failed to send response.\n";
-            close(server_fd);
+        std::string requested_path = message.substr(4);
+        if(requested_path.empty()) {
+            connection.send_message("ERR Invalid path");
             return 1;
         }
+        std::optional<fs::path> file_path = resolve_shared_path("filesync-share", requested_path);
+        if (!file_path) {
+            connection.send_message("ERR Invalid path");
+            return 1;
+        }
+        if (!connection.send_message("OK")) {
+            std::cerr << "Failed to send response.\n";
+            return 1;
+        }
+        if (!transfer_file(*file_path, connection)) {
+            std::cerr << "File transfer failed.\n";
+            return 1;
+        }
+
+        std::cout << "Validated file: " << *file_path << '\n';
     } else {
-        if (!connection.send_all("ERR Unknown command")) {
+        if (!connection.send_message("ERR Unknown command")) {
             std::cerr << "Failed to send response.\n";
             close(server_fd);
             return 1;

@@ -1,4 +1,3 @@
-
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -8,6 +7,7 @@
 #include <iostream>
 
 #include "connection.h"
+#include "file_transfer.h"
 
 constexpr int PORT = 5000;
 
@@ -32,22 +32,22 @@ int main() {
 
     Connection connection(socket_fd);
 
-    if (!connection.send_message("PING")) {
+    if (!connection.send_message("GET hello.txt")) {
         std::cerr << "Failed to send request.\n";
         return 1;
     }
 
     std::string response;
 
-    if (!connection.receive_message(response)) {
+    if (!connection.receive_message(response) || response != "OK") {
         std::cerr << "Failed to receive response.\n";
         return 1;
     }
-
-    // if (response != "PONG\n") {
-    //     std::cerr << "Unexpected response received.\n";
-    //     return 1;
-    // }
+    
+    if (!receive_file("filesync-share/received.txt", connection)) {
+        std::cerr << "File reception failed.\n";
+        return 1;
+    }
 
     std::cout << "Server responded: " << response;
     return 0;

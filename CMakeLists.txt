@@ -22,6 +22,7 @@ add_executable(network_server
     src/connection.cpp
     src/protocol.cpp
     src/file_transfer.cpp
+    src/roots.cpp
 )
 
 add_executable(network_client
@@ -29,6 +30,7 @@ add_executable(network_client
     src/connection.cpp
     src/protocol.cpp
     src/file_transfer.cpp
+    src/roots.cpp
 )
 
 target_link_libraries(filesync PRIVATE OpenSSL::Crypto)
