@@ -30,8 +30,27 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         
-        
-        const fs::path state_path = rootA / ".filesync" / "state";
+        auto sync_id = generate_sync_id(rootA, rootB);
+        if(!sync_id) {
+            std::cerr << "Failed to generate sync ID\n";
+            return 1;
+        }
+
+        fs::path state_dir;
+        const char* xdg_state_home = std::getenv("XDG_STATE_HOME");
+        if (xdg_state_home != nullptr && *xdg_state_home != '\0') {
+            state_dir = fs::weakly_canonical(xdg_state_home);
+        } else {
+            const char* home = std::getenv("HOME");
+            if(home != nullptr && *home != '\0') {
+                state_dir = fs::weakly_canonical(home) / ".local" / "state";
+            } else {
+                std::cerr << "Failed to find Environment list for XDG_STATE_HOME and HOME\n";
+                return 1;
+            }
+        }
+        state_dir /= "filesync";
+        const fs::path state_path = state_dir / (*sync_id + ".state");
         SyncState state;
         if(fs::exists(state_path)) {
             auto state_result = load_state(state_path);
@@ -81,7 +100,6 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
-        const fs::path state_dir = rootA / ".filesync";
         fs::create_directories(state_dir);
         auto save_result = save_state(state_path, *state_result);
 

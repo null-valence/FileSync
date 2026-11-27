@@ -1024,5 +1024,67 @@ TEST(Roots, RejectsFileAndDirectory) {
     fs::remove_all(base);
 }
 
+// Test 31
+TEST(SyncId, OrderInvariance) {
+    const auto base = fs::temp_directory_path() / "filesync-syncid-order-test";
+    const auto a = base / "A";
+    const auto b = base / "B";
 
+    fs::remove_all(base);
+    fs::create_directories(a);
+    fs::create_directories(b);
 
+    auto id1 = generate_sync_id(a, b);
+    auto id2 = generate_sync_id(b, a);
+
+    ASSERT_TRUE(id1.has_value());
+    ASSERT_TRUE(id2.has_value());
+    ASSERT_EQ(*id1, *id2);
+
+    fs::remove_all(base);
+}
+
+// Test 32
+TEST(SyncId, DistinctPairs) {
+    const auto base = fs::temp_directory_path() / "filesync-syncid-unique-test";
+    const auto a = base / "A";
+    const auto b = base / "B";
+    const auto c = base / "C";
+
+    fs::remove_all(base);
+    fs::create_directories(a);
+    fs::create_directories(b);
+    fs::create_directories(c);
+
+    auto id1 = generate_sync_id(a, b);
+    auto id2 = generate_sync_id(a, c);
+
+    ASSERT_TRUE(id1.has_value());
+    ASSERT_TRUE(id2.has_value());
+    ASSERT_NE(*id1, *id2);
+    
+    fs::remove_all(base);
+}
+
+// Test 33
+TEST(SyncId, SymlinkEquivalence) {
+    const auto base = fs::temp_directory_path() / "filesync-syncid-symlink-test";
+    const auto a = base / "A";
+    const auto b = base / "B";
+
+    fs::remove_all(base);
+    fs::create_directories(a);
+    fs::create_directories(b);
+
+    fs::path link = base / "link.txt";
+    fs::create_symlink(a, link);
+
+    auto id1 = generate_sync_id(a, b);
+    auto id2 = generate_sync_id(link, b);
+
+    ASSERT_TRUE(id1.has_value());
+    ASSERT_TRUE(id2.has_value());
+    ASSERT_EQ(*id1, *id2);
+
+    fs::remove_all(base);
+}

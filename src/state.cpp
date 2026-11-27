@@ -99,3 +99,14 @@ std::expected<SyncState, std::string> build_state(const std::unordered_set<std::
     }
     return state;
 }
+
+std::optional<std::string> generate_sync_id(const fs::path& rootA, const fs::path& rootB) {
+    std::string pathA = fs::canonical(rootA).string();
+    std::string pathB = fs::canonical(rootB).string();
+    if(pathB < pathA) std::swap(pathA, pathB);
+    std::string combined = pathA + "\n" + pathB;
+    
+    auto hash = hash_path(combined);
+    if(!hash) return std::nullopt;
+    return *hash;
+}

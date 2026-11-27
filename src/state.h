@@ -24,3 +24,4 @@ struct SyncState {
 std::expected<SyncState, std::string> load_state(const fs::path &path);
 std::expected<void, std::string> save_state(const fs::path& path, const SyncState& state);
 std::expected<SyncState, std::string> build_state(const std::unordered_set<std::string>& skipped_conflicts, const SyncState& previous_state, const Snapshot& snapshot, const fs::path& root);
+std::optional<std::string> generate_sync_id(const fs::path& rootA, const fs::path& rootB);
