@@ -2,6 +2,20 @@
 
 #include <string>
 
+class UniqueFd {
+private:
+    int fd_;
+
+public:
+    explicit UniqueFd(int fd);
+    ~UniqueFd();
+
+    UniqueFd(const UniqueFd&) = delete;
+    UniqueFd& operator=(const UniqueFd&) = delete;
+
+    int get() const;
+};
+
 class Connection {
 private:
     int socket_fd_;

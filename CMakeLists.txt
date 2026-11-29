@@ -23,6 +23,8 @@ add_executable(network_server
     src/protocol.cpp
     src/file_transfer.cpp
     src/roots.cpp
+    src/scanner.cpp
+    src/hasher.cpp
 )
 
 add_executable(network_client
@@ -31,9 +33,11 @@ add_executable(network_client
     src/protocol.cpp
     src/file_transfer.cpp
     src/roots.cpp
+    src/scanner.cpp
 )
 
 target_link_libraries(filesync PRIVATE OpenSSL::Crypto)
+target_link_libraries(network_server PRIVATE OpenSSL::Crypto)
 
 
 include(FetchContent)
