@@ -54,27 +54,41 @@ bool validate_roots(fs::path& rootA, fs::path& rootB) {
     return true;
 }
 
-std::optional<fs::path> resolve_shared_path(const fs::path& shared_root, const fs::path& requested_path) {
-    if (requested_path.is_absolute()) return std::nullopt;
-    for(auto& dir : requested_path) {
-        if(dir == "..") return std::nullopt;
+std::optional<fs::path> resolve_shared_path(const fs::path& shared_root, const fs::path& requested_path, bool new_file) {
+    if (requested_path.empty() ||requested_path.is_absolute()) return std::nullopt;
+    for(const auto& part : requested_path) {
+        if(part == "..") return std::nullopt;
     }
     
     std::error_code ec;
     fs::path root = fs::canonical(shared_root, ec);
-    if(ec) return std::nullopt;
-
-    bool directory = fs::is_directory(root, ec);
-    if (ec || !directory) return std::nullopt;
-
-    fs::path file_path = root / requested_path;
-    file_path = fs::canonical(file_path, ec);
-    if(ec) return std::nullopt;
-
-    if (!is_path_prefix(root, file_path)) return std::nullopt;
-
-    bool regular = fs::is_regular_file(file_path, ec);
-    if (ec || !regular) return std::nullopt;
+    if(ec || !fs::is_directory(root, ec) || ec) return std::nullopt;
     
-    return file_path;
+    fs::path current = root;
+    for (const auto& part : requested_path) {
+        if (part.empty() || part == ".") continue;
+        current /= part;
+        auto status = fs::symlink_status(current, ec);
+        if (ec) {
+            if (ec == std::errc::no_such_file_or_directory && new_file) break;
+            return std::nullopt;
+        }
+        if (fs::is_symlink(status)) return std::nullopt;
+    }
+
+    fs::path candidate = root / requested_path;
+    fs::path resolved = new_file ? fs::weakly_canonical(candidate, ec) : fs::canonical(candidate, ec);
+    if (ec) return std::nullopt;
+
+    if (!is_path_prefix(root, resolved)) return std::nullopt;
+
+    if (!new_file) {
+        bool regular = fs::is_regular_file(resolved, ec);
+        if (ec || !regular) return std::nullopt;
+    }else if (fs::exists(resolved, ec) && !ec) {
+        bool dir = fs::is_directory(resolved, ec);
+        if (ec || dir) return std::nullopt;
+    }
+    
+    return resolved;
 }

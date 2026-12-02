@@ -662,3 +662,62 @@ TEST(FileTransferTest, RejectTooLargeSizeValueMetadata) {
     ASSERT_FALSE(fs::exists(destination));
     ASSERT_FALSE(fs::exists(root / ".filesync-file.txt.tmp"));
 }
+
+// Test 27
+TEST(TimestampTest, CorrectEncodingDecoding) {
+    const fs::path root = "/tmp/filesync-test";
+    fs::remove_all(root);
+    fs::create_directories(root);
+
+    fs::path destination = root / "file.txt";
+
+    {
+        std::ofstream(destination) << "Original content";
+    }
+
+    std::error_code ec;
+    auto ftime = fs::last_write_time(destination, ec);
+    ASSERT_FALSE(ec);
+    auto encoded = time_to_string(ftime);
+    auto decoded = string_to_time(encoded);
+    ASSERT_TRUE(decoded.has_value());
+    ASSERT_EQ(ftime, decoded);
+}
+
+// Test 28
+TEST(TimestampTest, RejectMalformedTimeString) {
+    const fs::path root = "/tmp/filesync-test";
+    fs::remove_all(root);
+    fs::create_directories(root);
+
+    fs::path destination = root / "file.txt";
+
+    {
+        std::ofstream(destination) << "Original content";
+    }
+
+    std::error_code ec;
+    auto ftime = fs::last_write_time(destination, ec);
+    ASSERT_FALSE(ec);
+    auto encoded = time_to_string(ftime) + "abc";
+    auto decoded = string_to_time(encoded);
+    ASSERT_FALSE(decoded.has_value());
+}
+
+// Test 29
+TEST(TimestampTest, RejectEmptyTimeString) {
+    const fs::path root = "/tmp/filesync-test";
+    fs::remove_all(root);
+    fs::create_directories(root);
+
+    fs::path destination = root / "file.txt";
+
+    {
+        std::ofstream(destination) << "Original content";
+    }
+
+    auto encoded = "";
+    auto decoded = string_to_time(encoded);
+    ASSERT_FALSE(decoded.has_value());
+}
+
