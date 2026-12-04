@@ -5,6 +5,18 @@
 #include <unistd.h>
 #include <cstring>
 
+UniqueFd::UniqueFd(int fd) : fd_(fd) {}
+
+UniqueFd::~UniqueFd() {
+    if (fd_ >= 0) {
+        close(fd_);
+    }
+}
+
+int UniqueFd::get() const {
+    return fd_;
+}
+
 Connection::Connection(int socket_fd) : socket_fd_(socket_fd) {}
 
 Connection::~Connection() {

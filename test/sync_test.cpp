@@ -1034,8 +1034,8 @@ TEST(SyncId, OrderInvariance) {
     fs::create_directories(a);
     fs::create_directories(b);
 
-    auto id1 = generate_sync_id(a, b);
-    auto id2 = generate_sync_id(b, a);
+    auto id1 = generate_sync_id(a, b, false);
+    auto id2 = generate_sync_id(b, a, false);
 
     ASSERT_TRUE(id1.has_value());
     ASSERT_TRUE(id2.has_value());
@@ -1056,8 +1056,8 @@ TEST(SyncId, DistinctPairs) {
     fs::create_directories(b);
     fs::create_directories(c);
 
-    auto id1 = generate_sync_id(a, b);
-    auto id2 = generate_sync_id(a, c);
+    auto id1 = generate_sync_id(a, b, false);
+    auto id2 = generate_sync_id(a, c, false);
 
     ASSERT_TRUE(id1.has_value());
     ASSERT_TRUE(id2.has_value());
@@ -1079,8 +1079,8 @@ TEST(SyncId, SymlinkEquivalence) {
     fs::path link = base / "link.txt";
     fs::create_symlink(a, link);
 
-    auto id1 = generate_sync_id(a, b);
-    auto id2 = generate_sync_id(link, b);
+    auto id1 = generate_sync_id(a, b, false);
+    auto id2 = generate_sync_id(link, b, false);
 
     ASSERT_TRUE(id1.has_value());
     ASSERT_TRUE(id2.has_value());

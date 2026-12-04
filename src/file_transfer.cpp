@@ -27,7 +27,7 @@ public:
     TempFileGuard& operator=(const TempFileGuard&) = delete;
 };
 
-bool transfer_file(fs::path source, Connection& client) { // Remove it later, if no use
+bool transfer_file(fs::path source, Connection& client) {
     std::ifstream file(source, std::ios::binary);
     if(!file.is_open()) return false;
     
@@ -59,14 +59,17 @@ bool transfer_file(fs::path source, Connection& client) { // Remove it later, if
     return false;
 }
 
-bool receive_file(fs::path destination, Connection& server) {
+bool receive_file(fs::path destination, Connection& server, const std::optional<fs::file_time_type>& source_time) {
     std::string file_size;
     if (!server.receive_message(file_size)) return false;
     uintmax_t size_left = 0;
     const auto [ptr, e] = std::from_chars(file_size.data(), file_size.data() + file_size.size(), size_left);
     if (e != std::errc{} || ptr != file_size.data() + file_size.size()) return false;
     if(size_left > MAX_FILE_SIZE) return false;
-
+    
+    std::error_code ec;
+    fs::create_directories(destination.parent_path(), ec);
+    if(ec) return false;
 
     fs::path temp_file = destination.parent_path() / (".filesync-" + destination.filename().string() + ".tmp");
     TempFileGuard guard(temp_file);
@@ -85,9 +88,13 @@ bool receive_file(fs::path destination, Connection& server) {
     file.close();
     if (!file) return false;
 
-    std::error_code ec;
     fs::rename(temp_file, destination, ec);
     if(ec) return false;
+
+    if(source_time.has_value()) {
+        fs::last_write_time(destination, *source_time, ec);
+        if(ec) return false;
+    }
 
     guard.keep();
     return true;

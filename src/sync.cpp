@@ -2,6 +2,7 @@
 #include <unordered_set>
 #include "sync.h"
 #include "hasher.h"
+#include "network_ops.h"
 
 void print_sync_plan(const std::vector<SyncAction>& actions) {
     for(const auto& action : actions) {
@@ -116,15 +117,32 @@ std::expected<void, SyncError> update_file(const fs::path& source, const fs::pat
     return {};
 }
 
-ChangeStatus file_changed(const FileInfo& current, const FileState& previous, const fs::path& root) {
+ChangeStatus file_changed(const FileInfo& current, const FileState& previous, const fs::path& root, Connection* network_conn) {
     if(current.size == previous.size && current.last_modified == previous.last_modified)
         return ChangeStatus::Unchanged;
 
-    auto current_hash = hash_file(root / current.relative_path);
+    std::optional<std::string> current_hash;
+    if(network_conn != nullptr) current_hash = get_hash(*network_conn, current.relative_path);
+    else current_hash = hash_file(root / current.relative_path);
     if(!current_hash) return ChangeStatus::Error;
 
     if(current_hash != previous.hash) return ChangeStatus::Changed;
     return ChangeStatus::Unchanged;
+}
+
+std::optional<bool> files_equal(const FileInfo& fileA, const FileInfo& fileB, const fs::path& rootA, const fs::path& rootB, Connection* network_conn) {
+    if(fileA.size != fileB.size)
+        return false;
+
+    std::optional<std::string> hashA = hash_file(rootA / fileA.relative_path);
+    std::optional<std::string> hashB;
+    if(network_conn != nullptr) hashB = get_hash(*network_conn, fileB.relative_path);
+    else hashB = hash_file(rootB / fileB.relative_path);
+
+    if(!hashA || !hashB)
+        return std::nullopt;
+
+    return *hashA == *hashB;
 }
 
 bool is_safe_relative_path(const fs::path& path) {
@@ -245,20 +263,76 @@ std::expected<void, SyncError> execute_sync(const std::vector<SyncAction>& actio
     return {};
 }
 
-std::optional<bool> files_equal(const FileInfo& fileA, const FileInfo& fileB, const fs::path& rootA, const fs::path& rootB) {
-    if(fileA.size != fileB.size)
-        return false;
+std::expected<void, SyncError> execute_remote_sync(const std::vector<SyncAction>& actions, const fs::path& rootA, const fs::path& rootB, Connection& network_conn) {
+    fs::path source_root;
+    fs::path destination_root;
 
-    auto hashA = hash_file(rootA / fileA.relative_path);
-    auto hashB = hash_file(rootB / fileB.relative_path);
+    for(const auto& action : actions) {
+        if(action.direction == SyncDirection::AtoB) {
+            source_root = rootA;
+            destination_root = rootB;
+        }else {
+            source_root = rootB;
+            destination_root = rootA;
+        }
+        if(!is_safe_relative_path(action.relative_path)) return std::unexpected(SyncError::InvalidPath);
 
-    if(!hashA || !hashB)
-        return std::nullopt;
+        switch(action.type) {
+            case ActionType::Delete: {
+                std::cout << "Delete:\n\t" << destination_root / action.relative_path << '\n';
 
-    return *hashA == *hashB;
+                if (action.direction == SyncDirection::AtoB) {
+                    if (!delete_remote_file(network_conn, action.relative_path)) {
+                        return std::unexpected(SyncError::FilesystemError);
+                    }
+                }else {
+                    auto symlink_result_deestination = has_symlink_component(rootA, action.relative_path);
+                    if(!symlink_result_deestination) return std::unexpected(symlink_result_deestination.error());
+                    if(*symlink_result_deestination) {
+                        std::cerr << "Symlink or unsafe path detected\n";
+                        return std::unexpected(SyncError::InvalidPath);
+                    }
+                    auto result = delete_file(rootA / action.relative_path);
+                    if(!result) return std::unexpected(result.error());
+                }
+
+                std::cout << "Deleted successfully\n";
+                break;
+            }
+            default: {
+                if(action.type == ActionType::Copy) std::cout << "Copy:\n\t";
+                else std::cout << "Update:\n\t";
+                std::cout << source_root / action.relative_path;
+                std::cout << "\n\t->\n\t" << destination_root / action.relative_path << '\n';
+
+                auto symlink_result_source = has_symlink_component(rootA, action.relative_path);
+                if(!symlink_result_source) return std::unexpected(symlink_result_source.error());
+                if(*symlink_result_source) {
+                    std::cerr << "Symlink or unsafe path detected\n";
+                    return std::unexpected(SyncError::InvalidPath);
+                }
+
+                if (action.direction == SyncDirection::AtoB) {
+                    if (!put_file(network_conn, rootA, action.relative_path)) {
+                        return std::unexpected(SyncError::FilesystemError);
+                    }
+                }else {
+                    if (!get_file(network_conn, rootA, action.relative_path)) {
+                        return std::unexpected(SyncError::FilesystemError);
+                    }
+                }
+
+                if(action.type == ActionType::Copy) std::cout << "Copy";
+                else std::cout << "Update";
+                std::cout << " successfully\n";
+                break;
+            }
+        }
+    }
+    return {};
 }
 
-SyncPlanResult plan_sync(const Snapshot& snapshotA, const Snapshot& snapshotB, const SyncState& state, const fs::path& rootA, const fs::path& rootB) {
+SyncPlanResult plan_sync(const Snapshot& snapshotA, const Snapshot& snapshotB, const SyncState& state, const fs::path& rootA, const fs::path& rootB, Connection* network_conn) {
     SyncPlan plan;
     std::unordered_set<std::string> paths;
     for(const auto& file : snapshotA.files) {
@@ -297,14 +371,14 @@ SyncPlanResult plan_sync(const Snapshot& snapshotA, const Snapshot& snapshotB, c
         }
         else {
             if(fileA_it != snapshotA.files.end()) {
-                change_status_A = file_changed(fileA_it->second, file_base_it->second, rootA);
+                change_status_A = file_changed(fileA_it->second, file_base_it->second, rootA, nullptr);
                 existsA = true;
             }
             else
                 change_status_A = ChangeStatus::Changed;
 
             if(fileB_it != snapshotB.files.end()) {
-                change_status_B = file_changed(fileB_it->second, file_base_it->second, rootB);
+                change_status_B = file_changed(fileB_it->second, file_base_it->second, rootB, network_conn);
                 existsB = true;
             }
             else
@@ -356,7 +430,7 @@ SyncPlanResult plan_sync(const Snapshot& snapshotA, const Snapshot& snapshotB, c
                     });
                 }
                 else if(existsA && existsB) {
-                    auto equal = files_equal(fileA_it->second, fileB_it->second, rootA, rootB);
+                    auto equal = files_equal(fileA_it->second, fileB_it->second, rootA, rootB, network_conn);
                     if(!equal) return std::unexpected(SyncError::FilesystemError);
 
                     if(!*equal) plan.conflicts.push_back({
