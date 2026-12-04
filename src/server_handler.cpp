@@ -6,6 +6,7 @@
 #include <system_error>
 
 #include "file_transfer.h"
+#include "protocol.h"
 #include "hasher.h"
 #include "roots.h"
 #include "scanner.h"

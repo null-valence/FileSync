@@ -65,7 +65,7 @@ TEST_F(NetworkCommandsTest, ListEmptyDirectory) {
         server_ok = handle_client_request(server_conn, share_root_);
     });
 
-    std::optional<Snapshot> snap;
+    std::expected<Snapshot, std::string> snap;
     {
         Connection client_conn(fds[1]);
         snap = list_file(client_conn);
@@ -91,7 +91,7 @@ TEST_F(NetworkCommandsTest, ListPopulatedDirectory) {
         server_ok = handle_client_request(server_conn, share_root_);
     });
 
-    std::optional<Snapshot> snap;
+    std::expected<Snapshot, std::string> snap;
     {
         Connection client_conn(fds[1]);
         snap = list_file(client_conn);

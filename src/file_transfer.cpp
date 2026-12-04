@@ -3,24 +3,6 @@
 #include <charconv>
 #include <system_error>
 
-std::string time_to_string(const fs::file_time_type& ftime) {
-    using Rep = fs::file_time_type::duration::rep;
-    std::string serialized_time = std::to_string(ftime.time_since_epoch().count());
-    return serialized_time;
-}
-
-std::optional<fs::file_time_type> string_to_time(const std::string& ftime) {
-    using Duration = fs::file_time_type::duration;
-    using Rep = Duration::rep;
-
-    Rep ticks = 0;
-    auto [ptr, ec] = std::from_chars(ftime.data(), ftime.data() + ftime.size(), ticks);
-    if (ec != std::errc{} || ptr != ftime.data() + ftime.size()) {
-        return std::nullopt;
-    }
-    fs::file_time_type restored_time{Duration{ticks}};
-    return restored_time;
-}
 
 class TempFileGuard {
 private:

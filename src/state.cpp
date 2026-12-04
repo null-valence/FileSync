@@ -100,9 +100,11 @@ std::expected<SyncState, std::string> build_state(const std::unordered_set<std::
     return state;
 }
 
-std::optional<std::string> generate_sync_id(const fs::path& rootA, const fs::path& rootB) {
+std::optional<std::string> generate_sync_id(const fs::path& rootA, const fs::path& rootB, const bool& is_remote) {
     std::string pathA = fs::canonical(rootA).string();
-    std::string pathB = fs::canonical(rootB).string();
+    std::string pathB;
+    if(!is_remote) pathB = fs::canonical(rootB).string();
+    else pathB = rootB.string();
     if(pathB < pathA) std::swap(pathA, pathB);
     std::string combined = pathA + "\n" + pathB;
     

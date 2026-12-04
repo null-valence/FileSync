@@ -4,14 +4,18 @@
 #include <cerrno>
 #include <cstring>
 #include <iostream>
-#include <memory>
 
 #include "connection.h"
 #include "server_handler.h"
 
 constexpr int PORT = 5000;
 
-int main() {
+int main(int argc, char* argv[]) {
+    if (argc != 2) {
+        std::cerr << "Usage:\n" << "  network_server <local_dir>\n";
+        return 1;
+    }
+    fs::path local_dir = argv[1];
     UniqueFd server_fd(socket(AF_INET, SOCK_STREAM, 0));
 
     if (server_fd.get() == -1) {
@@ -41,16 +45,20 @@ int main() {
 
     std::cout << "Server listening on 127.0.0.1:" << PORT << '\n';
 
-    int client_fd = accept(server_fd.get(), nullptr, nullptr);
-    if (client_fd == -1) {
-        std::cerr << "accept: " << strerror(errno) << '\n';
-        return 1;
+    while (true) {
+        int client_fd = accept(server_fd.get(), nullptr, nullptr);
+        if (client_fd == -1) {
+            std::cerr << "accept: " << strerror(errno) << '\n';
+            return 1;
+        }
+    
+        Connection connection(client_fd);
+
+        while (handle_client_request(connection, local_dir)) {
+            std::cout << "request processed\n";
+        }
+        std::cerr << "client session ended\n";
     }
 
-    Connection connection(client_fd);
-    if (!handle_client_request(connection, "filesync-test/filesync-share")) {
-        return 1;
-    }
-    
     return 0;
 }

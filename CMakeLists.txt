@@ -16,6 +16,10 @@ add_executable(filesync
     src/hasher.cpp
     src/state.cpp
     src/roots.cpp
+    src/network_ops.cpp
+    src/connection.cpp
+    src/protocol.cpp
+    src/file_transfer.cpp
 )
 
 add_executable(network_server
@@ -29,15 +33,16 @@ add_executable(network_server
     src/server_handler.cpp
 )
 
-add_executable(network_client
-    src/network_client.cpp
-    src/connection.cpp
-    src/protocol.cpp
-    src/file_transfer.cpp
-    src/roots.cpp
-    src/scanner.cpp
-    src/network_ops.cpp
-)
+# For Testing:
+# add_executable(network_client
+#     src/network_client.cpp
+#     src/connection.cpp
+#     src/protocol.cpp
+#     src/file_transfer.cpp
+#     src/roots.cpp
+#     src/scanner.cpp
+#     src/network_ops.cpp
+# )
 
 target_link_libraries(filesync PRIVATE OpenSSL::Crypto)
 target_link_libraries(network_server PRIVATE OpenSSL::Crypto)

@@ -6,6 +6,7 @@
 
 #include "scanner.h"
 #include "state.h"
+#include "connection.h"
 
 namespace fs = std::filesystem;
 
@@ -56,14 +57,9 @@ enum class ChangeStatus {
 
 using SyncPlanResult = std::expected<SyncPlan, SyncError>;
 
-SyncPlanResult plan_sync(
-    const Snapshot& snapshotA,
-    const Snapshot& snapshotB,
-    const SyncState& state,
-    const fs::path& rootA,
-    const fs::path& rootB
-);
+SyncPlanResult plan_sync(const Snapshot& snapshotA, const Snapshot& snapshotB, const SyncState& state, const fs::path& rootA, const fs::path& rootB, Connection* network_conn = nullptr);
 void print_sync_error(SyncError error);
 void print_sync_plan(const std::vector<SyncAction>& actions);
 std::expected<void, SyncError> execute_sync(const std::vector<SyncAction>& actions, const fs::path& rootA, const fs::path& rootB);
+std::expected<void, SyncError> execute_remote_sync(const std::vector<SyncAction>& actions, const fs::path& rootA, const fs::path& rootB, Connection& network_conn);
 std::unordered_set<std::string> resolve_conflict(SyncPlan& plan);
