@@ -7,6 +7,7 @@
 #include "sync.h"
 #include "roots.h"
 #include "network_ops.h"
+#include "state.h"
 
 namespace fs = std::filesystem;
 

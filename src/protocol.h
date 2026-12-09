@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <filesystem>
+#include <optional>
 
 
 namespace fs = std::filesystem;

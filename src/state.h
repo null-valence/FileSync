@@ -6,6 +6,7 @@
 #include <string>
 #include <expected>
 #include <unordered_set>
+#include <optional>
 
 #include "scanner.h"
 
