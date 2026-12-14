@@ -74,6 +74,7 @@ FetchContent_Declare(
     src/file_transfer.cpp
     src/server_handler.cpp
     src/network_ops.cpp
+    test/remote_sync_test.cpp
 )
 
 target_include_directories(filesync_tests PRIVATE src)
