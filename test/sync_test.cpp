@@ -1,12 +1,36 @@
 #include <gtest/gtest.h>
-#include "sync.h"
-#include "hasher.h"
-#include "roots.h"
+#include <unistd.h>
+
 #include <chrono>
 #include <fstream>
+#include <string>
+
+#include "hasher.h"
+#include "roots.h"
+#include "sync.h"
+
+namespace {
+
+fs::path make_test_base(const std::string& suffix = "") {
+    std::string name = "fs_sync_test_" + std::to_string(::getpid());
+    if (!suffix.empty()) {
+        name += "_" + suffix;
+    }
+    fs::path base = fs::temp_directory_path() / name;
+    fs::remove_all(base);
+    return base;
+}
+
+}  // namespace
 
 // Test 1
 TEST(PlanSync, EmptyDirectories) {
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
+    fs::create_directories(rootA);
+    fs::create_directories(rootB);
+
     Snapshot snapshotA;
     Snapshot snapshotB;
     SyncState state;
@@ -15,21 +39,23 @@ TEST(PlanSync, EmptyDirectories) {
         snapshotA,
         snapshotB,
         state,
-        "/tmp/filesync-test-A",
-        "/tmp/filesync-test-B"
+        rootA,
+        rootB
     );
 
     ASSERT_TRUE(result.has_value());
 
     EXPECT_TRUE(result->actions.empty());
     EXPECT_TRUE(result->conflicts.empty());
+
+    fs::remove_all(base);
 }
 
 // Test 2
 TEST(PlanSync, AChangedBUnchanged) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -82,13 +108,15 @@ TEST(PlanSync, AChangedBUnchanged) {
     EXPECT_EQ(result->actions[0].type, ActionType::Update);
     EXPECT_EQ(result->actions[0].direction, SyncDirection::AtoB);
     EXPECT_EQ(result->actions[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 3
 TEST(PlanSync, AUnchangedBChanged) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -141,14 +169,16 @@ TEST(PlanSync, AUnchangedBChanged) {
     EXPECT_EQ(result->actions[0].type, ActionType::Update);
     EXPECT_EQ(result->actions[0].direction, SyncDirection::BtoA);
     EXPECT_EQ(result->actions[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 4
 TEST(PlanSync, AChangedBChanged_Same) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-    const fs::path rootC = "/tmp/filesync-test-C";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
+    const fs::path rootC = base / "C";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
     fs::create_directories(rootC);
@@ -195,14 +225,16 @@ TEST(PlanSync, AChangedBChanged_Same) {
 
     EXPECT_TRUE(result->actions.empty());
     EXPECT_TRUE(result->conflicts.empty());
+
+    fs::remove_all(base);
 }
 
 // Test 5
 TEST(PlanSync, AChangedBChanged_Diff) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-    const fs::path rootC = "/tmp/filesync-test-C";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
+    const fs::path rootC = base / "C";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
     fs::create_directories(rootC);
@@ -250,13 +282,15 @@ TEST(PlanSync, AChangedBChanged_Diff) {
     EXPECT_TRUE(result->actions.empty());
     ASSERT_EQ(result->conflicts.size(), 1);
     EXPECT_EQ(result->conflicts[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 6
 TEST(PlanSync, ADeletedBUnchanged) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -269,10 +303,6 @@ TEST(PlanSync, ADeletedBUnchanged) {
     SyncState state;
 
     auto old_time = fs::last_write_time(rootB / "file.txt");
-    fs::last_write_time(
-        rootA / "file.txt",
-        old_time + std::chrono::seconds(1)
-    );
 
     snapshotB.files["file.txt"] = {
         "file.txt",
@@ -302,14 +332,16 @@ TEST(PlanSync, ADeletedBUnchanged) {
     EXPECT_EQ(result->actions[0].type, ActionType::Delete);
     EXPECT_EQ(result->actions[0].direction, SyncDirection::AtoB);
     EXPECT_EQ(result->actions[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 7
 TEST(PlanSync, ADeletedBChanged) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-    const fs::path rootC = "/tmp/filesync-test-C";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
+    const fs::path rootC = base / "C";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
     fs::create_directories(rootC);
@@ -350,13 +382,15 @@ TEST(PlanSync, ADeletedBChanged) {
     EXPECT_TRUE(result->actions.empty());
     ASSERT_EQ(result->conflicts.size(), 1);
     EXPECT_EQ(result->conflicts[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 8
 TEST(PlanSync, AChangedBNoFile) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -390,13 +424,15 @@ TEST(PlanSync, AChangedBNoFile) {
     EXPECT_EQ(result->actions[0].type, ActionType::Copy);
     EXPECT_EQ(result->actions[0].direction, SyncDirection::AtoB);
     EXPECT_EQ(result->actions[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 9
 TEST(PlanSync, ANoFileBChanged) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -430,13 +466,15 @@ TEST(PlanSync, ANoFileBChanged) {
     EXPECT_EQ(result->actions[0].type, ActionType::Copy);
     EXPECT_EQ(result->actions[0].direction, SyncDirection::BtoA);
     EXPECT_EQ(result->actions[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 10
 TEST(PlanSync, AChangedBChanged) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -473,13 +511,14 @@ TEST(PlanSync, AChangedBChanged) {
     EXPECT_TRUE(result->actions.empty());
     ASSERT_EQ(result->conflicts.size(), 1);
     EXPECT_EQ(result->conflicts[0].relative_path, "file.txt");
+
+    fs::remove_all(base);
 }
 
 // Test 11
 TEST(State, SaveAndLoad) {
-    const fs::path root = "/tmp/filesync-test";
-
-    fs::remove_all(root);
+    const fs::path base = make_test_base();
+    const fs::path root = base;
     fs::create_directories(root);
 
     {
@@ -510,7 +549,7 @@ TEST(State, SaveAndLoad) {
     auto result2 = load_state(
         root / "state.txt"
     );
-    
+
     ASSERT_TRUE(result2.has_value());
 
     const auto& loaded_state = *result2;
@@ -525,48 +564,49 @@ TEST(State, SaveAndLoad) {
         EXPECT_EQ(it->second.last_modified, file.last_modified);
         EXPECT_EQ(it->second.hash, file.hash);
     }
+
+    fs::remove_all(base);
 }
 
 // Test 12
 TEST(State, SaveAndLoad_Corrupt) {
-    const fs::path root = "/tmp/filesync-test";
-
-    fs::remove_all(root);
+    const fs::path base = make_test_base();
+    const fs::path root = base;
     fs::create_directories(root);
 
     {
         std::ofstream(root / "state.txt") << "1\nfile.txt\nnot-a-number\n123456\nabcdef";
     }
-    
+
     auto result = load_state(root / "state.txt");
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error(), "Invalid state file data");
+
+    fs::remove_all(base);
 }
 
 // Test 13
 TEST(State, SaveAndLoad_Malform) {
-    const fs::path root = "/tmp/filesync-test";
-
-    fs::remove_all(root);
+    const fs::path base = make_test_base();
+    const fs::path root = base;
     fs::create_directories(root);
 
     {
         std::ofstream(root / "state.txt") << "1\nfile.txt\n4";
     }
-    
+
     auto result = load_state(root / "state.txt");
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error(), "Corrupted state file");
+
+    fs::remove_all(base);
 }
 
 // Test 14
 TEST(Execute, Copy) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -579,7 +619,7 @@ TEST(Execute, Copy) {
         SyncDirection::AtoB,
         "file.txt"
     });
-    
+
     auto result = execute_sync(actions, rootA, rootB);
 
     ASSERT_TRUE(result.has_value());
@@ -590,16 +630,15 @@ TEST(Execute, Copy) {
     std::getline(in, content);
 
     ASSERT_EQ(content, "NEW");
+
+    fs::remove_all(base);
 }
 
 // Test 15
 TEST(Execute, Copy_Fail) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -609,21 +648,20 @@ TEST(Execute, Copy_Fail) {
         SyncDirection::AtoB,
         "file.txt"
     });
-    
+
     auto result = execute_sync(actions, rootA, rootB);
 
     ASSERT_FALSE(result.has_value());
     ASSERT_EQ(result.error(), SyncError::SourceNotFound);
+
+    fs::remove_all(base);
 }
 
 // Test 16
 TEST(Execute, Delete) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -636,21 +674,20 @@ TEST(Execute, Delete) {
         SyncDirection::AtoB,
         "file.txt"
     });
-    
+
     auto result = execute_sync(actions, rootA, rootB);
 
     ASSERT_TRUE(result.has_value());
     ASSERT_FALSE(fs::exists(rootB / "file.txt"));
+
+    fs::remove_all(base);
 }
 
 // Test 17
 TEST(Execute, Update) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -664,7 +701,7 @@ TEST(Execute, Update) {
         SyncDirection::AtoB,
         "file.txt"
     });
-    
+
     auto result = execute_sync(actions, rootA, rootB);
 
     ASSERT_TRUE(result.has_value());
@@ -675,15 +712,15 @@ TEST(Execute, Update) {
     std::getline(in, content);
 
     ASSERT_EQ(content, "NEW");
+
+    fs::remove_all(base);
 }
 
 // Test 18
 TEST(State, BuildState) {
-    const fs::path rootA = "/tmp/filesync-test/A";
-    const fs::path rootB = "/tmp/filesync-test/B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -707,16 +744,15 @@ TEST(State, BuildState) {
 
     ASSERT_EQ(file.size, 3);
     ASSERT_FALSE(file.hash.empty());
+
+    fs::remove_all(base);
 }
 
 // Test 19
 TEST(Execute, Copy_BtoA) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -741,16 +777,15 @@ TEST(Execute, Copy_BtoA) {
     std::getline(in, content);
 
     ASSERT_EQ(content, "FROM B");
+
+    fs::remove_all(base);
 }
 
 // Test 20
 TEST(Conflict, Skip) {
-    const fs::path rootA = "/tmp/filesync-test/A";
-    const fs::path rootB = "/tmp/filesync-test/B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -786,16 +821,15 @@ TEST(Conflict, Skip) {
     ASSERT_EQ(file.size, 3);
     ASSERT_EQ(file.last_modified, previous_state.files.at("file.txt").last_modified);
     ASSERT_EQ(file.hash, previous_state.files.at("file.txt").hash);
+
+    fs::remove_all(base);
 }
 
 // Test 21
 TEST(Execute, Update_temp) {
-    const fs::path rootA = "/tmp/filesync-test-A";
-    const fs::path rootB = "/tmp/filesync-test-B";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -809,7 +843,7 @@ TEST(Execute, Update_temp) {
         SyncDirection::AtoB,
         "file.txt"
     });
-    
+
     std::ifstream before(rootB / "file.txt");
     std::string old_content;
     std::getline(before, old_content);
@@ -828,12 +862,14 @@ TEST(Execute, Update_temp) {
 
     fs::path temp_file = rootB / ".filesync-file.txt.tmp";
     ASSERT_FALSE(fs::exists(temp_file));
+
+    fs::remove_all(base);
 }
 
 // Test 22
 TEST(State, SaveAtomic) {
-    const fs::path root = "/tmp/filesync-test-state";
-    fs::remove_all(root);
+    const fs::path base = make_test_base();
+    const fs::path root = base;
     fs::create_directories(root);
 
     const fs::path state_path = root / "state";
@@ -856,19 +892,18 @@ TEST(State, SaveAtomic) {
     ASSERT_TRUE(loaded.has_value());
     ASSERT_EQ(loaded->files.at("file.txt").size, 5);
     ASSERT_EQ(loaded->files.at("file.txt").hash, "abc123");
+
+    fs::remove_all(base);
 }
 
 // Test 23
 TEST(Execute, RejectsUnsafeRelativePath) {
-    fs::path rootA = "/tmp/filesync-test-safe-A";
-    fs::path rootB = "/tmp/filesync-test-safe-B";
-    
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
-    
+
     std::vector<SyncAction> actions = {
         {ActionType::Copy, SyncDirection::AtoB, "../outside.txt"}
     };
@@ -877,14 +912,15 @@ TEST(Execute, RejectsUnsafeRelativePath) {
 
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error(), SyncError::InvalidPath);
+
+    fs::remove_all(base);
 }
 
 // Test 24
 TEST(Scanner, RejectsSymlinks) {
-    fs::path rootA = "/tmp/filesync-test-scanner/A";
-    fs::path rootB = "/tmp/filesync-test-scanner/B";
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
     fs::create_directories(rootA);
     fs::create_directories(rootB);
 
@@ -898,18 +934,15 @@ TEST(Scanner, RejectsSymlinks) {
 
     EXPECT_FALSE(result);
 
-    fs::remove_all(rootA);
+    fs::remove_all(base);
 }
 
 // Test 25
 TEST(Execute, RejectsSymlinkInParentDirectory) {
-    fs::path rootA = "/tmp/filesync-test-parent-A";
-    fs::path rootB = "/tmp/filesync-test-parent-B";
-    fs::path external = "/tmp/filesync-test-external";
-
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-    fs::remove_all(external);
+    const fs::path base = make_test_base();
+    const fs::path rootA = base / "A";
+    const fs::path rootB = base / "B";
+    const fs::path external = base / "external";
 
     fs::create_directories(rootA / "docs");
     fs::create_directories(rootB);
@@ -934,18 +967,14 @@ TEST(Execute, RejectsSymlinkInParentDirectory) {
     file >> content;
     EXPECT_EQ(content, "untouched");
 
-    fs::remove_all(rootA);
-    fs::remove_all(rootB);
-    fs::remove_all(external);
+    fs::remove_all(base);
 }
 
 // Test 26
 TEST(Roots, AcceptsSeparateDirectories) {
-    const auto base = fs::temp_directory_path() / "filesync-roots-valid";
-    const auto a = base / "A";
-    const auto b = base / "B";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("roots-valid");
+    const fs::path a = base / "A";
+    const fs::path b = base / "B";
     fs::create_directories(a);
     fs::create_directories(b);
 
@@ -959,9 +988,7 @@ TEST(Roots, AcceptsSeparateDirectories) {
 
 // Test 27
 TEST(Roots, RejectsSameDirectory) {
-    const auto base = fs::temp_directory_path() / "filesync-roots-same";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("roots-same");
     fs::create_directories(base);
 
     auto rootA = base;
@@ -974,11 +1001,9 @@ TEST(Roots, RejectsSameDirectory) {
 
 // Test 28
 TEST(Roots, RejectsNestedDirectories) {
-    const auto base = fs::temp_directory_path() / "filesync-roots-nested";
-    const auto a = base / "A";
-    const auto nested = a / "nested";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("roots-nested");
+    const fs::path a = base / "A";
+    const fs::path nested = a / "nested";
     fs::create_directories(nested);
 
     auto rootA = a;
@@ -991,9 +1016,7 @@ TEST(Roots, RejectsNestedDirectories) {
 
 // Test 29
 TEST(Roots, RejectsNonexistentDirectory) {
-    const auto base = fs::temp_directory_path() / "filesync-roots-missing";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("roots-missing");
 
     auto rootA = base / "missing";
     auto rootB = base / "B";
@@ -1003,14 +1026,12 @@ TEST(Roots, RejectsNonexistentDirectory) {
 
 // Test 30
 TEST(Roots, RejectsFileAndDirectory) {
-    const auto base = fs::temp_directory_path() / "filesync-roots-file-test";
-    const auto a = base / "A";
-    const auto b = base / "B";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("roots-file-test");
+    const fs::path a = base / "A";
+    const fs::path b = base / "B";
     fs::create_directories(a);
     fs::create_directories(b);
-    
+
     auto rootA = a;
     auto rootB = b;
 
@@ -1026,11 +1047,9 @@ TEST(Roots, RejectsFileAndDirectory) {
 
 // Test 31
 TEST(SyncId, OrderInvariance) {
-    const auto base = fs::temp_directory_path() / "filesync-syncid-order-test";
-    const auto a = base / "A";
-    const auto b = base / "B";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("syncid-order-test");
+    const fs::path a = base / "A";
+    const fs::path b = base / "B";
     fs::create_directories(a);
     fs::create_directories(b);
 
@@ -1046,12 +1065,10 @@ TEST(SyncId, OrderInvariance) {
 
 // Test 32
 TEST(SyncId, DistinctPairs) {
-    const auto base = fs::temp_directory_path() / "filesync-syncid-unique-test";
-    const auto a = base / "A";
-    const auto b = base / "B";
-    const auto c = base / "C";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("syncid-unique-test");
+    const fs::path a = base / "A";
+    const fs::path b = base / "B";
+    const fs::path c = base / "C";
     fs::create_directories(a);
     fs::create_directories(b);
     fs::create_directories(c);
@@ -1062,17 +1079,15 @@ TEST(SyncId, DistinctPairs) {
     ASSERT_TRUE(id1.has_value());
     ASSERT_TRUE(id2.has_value());
     ASSERT_NE(*id1, *id2);
-    
+
     fs::remove_all(base);
 }
 
 // Test 33
 TEST(SyncId, SymlinkEquivalence) {
-    const auto base = fs::temp_directory_path() / "filesync-syncid-symlink-test";
-    const auto a = base / "A";
-    const auto b = base / "B";
-
-    fs::remove_all(base);
+    const fs::path base = make_test_base("syncid-symlink-test");
+    const fs::path a = base / "A";
+    const fs::path b = base / "B";
     fs::create_directories(a);
     fs::create_directories(b);
 
