@@ -18,35 +18,23 @@ The current implementation supports local synchronization between two directorie
 
 ### Current
 
-- Recursive directory scanning
-- File metadata tracking
-  - File size
-  - Last modification time
-- SHA-256 content hashing
-- Synchronization planning
-- File operations
-  - Copy
-  - Update
-  - Delete
-- Persistent synchronization state
-- Change detection using previous synchronization state
-- Conflict detection
+- Local two-way directory synchronization and TCP remote synchronization (`--remote` + `network_server`)
+- Recursive directory scanning and remote file listing/transfer
+- File metadata tracking (size, last modification time) and SHA-256 content hashing
+- Synchronization planning (`plan_sync`) and execution (`execute_sync` / `execute_remote_sync`)
+- File operations: Copy, Update, Delete
+- Persistent synchronization state under `XDG_STATE_HOME` with change and conflict detection/resolution
+- Path-traversal and symlink guards
 - Structured error handling using `std::expected`
-- Automated tests using GoogleTest
+- Automated unit and `socketpair` remote sync tests using GoogleTest
 - Linux-first development
-   
-*Symbolic links are ignored.*  
 
 ### Planned
 
-- Robust two-way synchronization
-- TCP-based synchronization
-- Incremental/block-based file transfer
-- Resumable transfers
-- Concurrent file transfers
-- Transfer progress reporting
+- TLS encryption over TCP
+- Incremental / block-based file transfer and resumable transfers
+- Concurrent file transfers and progress reporting
 - Performance optimizations
-- Improved conflict resolution
 
 ## Architecture
 
@@ -72,8 +60,9 @@ The project is divided into several components:
                          ▼
                     Filesystem
 ```
-                    
-### Supporting components:
+
+### Supporting components
+
 ```text
 Hasher
   │
@@ -87,6 +76,7 @@ State
 ```
 
 ### Synchronization Pipeline
+
 ```text
 Scan directories
        │
@@ -113,21 +103,28 @@ Save state
 ```
 
 ## Project Structure
+
 ```text
 FileSync/
 ├── src/
 │   ├── main.cpp
-│   ├── scanner.h
-│   ├── scanner.cpp
-│   ├── sync.h
-│   ├── sync.cpp
-│   ├── hasher.h
-│   ├── hasher.cpp
-│   ├── state.h
-│   └── state.cpp
+│   ├── network_server.cpp
+│   ├── connection.h / connection.cpp
+│   ├── protocol.h / protocol.cpp
+│   ├── network_ops.h / network_ops.cpp
+│   ├── server_handler.h / server_handler.cpp
+│   ├── scanner.h / scanner.cpp
+│   ├── sync.h / sync.cpp
+│   ├── hasher.h / hasher.cpp
+│   ├── state.h / state.cpp
+│   └── roots.h / roots.cpp
 │
 ├── test/
-│   └── sync_test.cpp
+│   ├── sync_test.cpp
+│   ├── remote_sync_test.cpp
+│   ├── roots_test.cpp
+│   ├── network_commands_test.cpp
+│   └── connection_test.cpp
 │
 ├── CMakeLists.txt
 ├── .gitignore
@@ -152,6 +149,7 @@ sudo apt install cmake g++ libssl-dev
 ```
 
 On Fedora:
+
 ```bash
 sudo dnf install cmake gcc-c++ openssl-devel
 ```
@@ -168,26 +166,36 @@ cd FileSync
 ```
 
 Create a build directory:
+
 ```bash
 cmake -S . -B build
 ```
 
 Build:
+
 ```bash
 cmake --build build
 ```
 
-The executable will be available at: `build/filesync`
+The executable will be available at: `build/filesync`, `build/network_server`, and `build/filesync_tests`
 
 ## Usage
-FileSync currently accepts two directories: `./build/filesync <directory_A> <directory_B>`
 
-For example: `./build/filesync ~/folderA ~/folderB`
+Local sync between two directories:
 
-The synchronization state is stored in: `<directory_A>/.filesync/state`
+```bash
+./build/filesync <directory_A> <directory_B>
+```
 
-The `.filesync` directory is internal FileSync metadata and is excluded from synchronization.
+Remote sync against a running network_server instance:
+
+```bash
+./build/network_server <remote_dir> [port]
+./build/filesync --remote <local_dir> <host>:<port>
+```
+
 ### Synchronization Behavior
+
 FileSync maintains information about previously synchronized files.
 For example:
 
@@ -202,7 +210,9 @@ If a file changes in A while B remains unchanged, FileSync plans an update from 
 When both sides have changed a file, FileSync can detect the situation as a conflict rather than silently overwriting one side.
 
 ### State
-FileSync stores persistent state containing information about synchronized files:
+
+FileSync persists `<sync_id>.state under ${XDG_STATE_HOME:-$HOME/.local/state}/filesync/` containing:
+
 ```text
 File
 ├── relative path
@@ -214,11 +224,13 @@ File
 This allows subsequent executions to distinguish between unchanged files and files that have changed since the previous synchronization.
 
 ### Testing
+
 Build the project: `cmake --build build`
 
 Run the test suite: `ctest --test-dir build --output-on-failure`
 
 The current test suite covers:
+
 - Synchronization planning
 - Change detection
 - Conflict detection
@@ -231,26 +243,27 @@ The current test suite covers:
 - Update operations
 - Executor error handling
 - State construction
+- Protocol Test
+- Remote Sync
+- Connection Operations
+
 ## Roadmap
+
 The project is being developed in stages:
-- [x] Filesystem scanner
-- [x] File metadata tracking
-- [x] SHA-256 content hashing
-- [x] Synchronization planner
-- [x] Copy / Update / Delete executor
-- [x] Persistent synchronization state
-- [x] Conflict detection
-- [x] Automated test suite
-- [x] Two-way synchronization with basic conflict resolution
-- [ ] TCP networking
-- [ ] Incremental/block-based transfer
-- [ ] Resumable transfers
-- [ ] Concurrent transfers
-- [ ] Transfer progress reporting
-- [ ] Performance optimization
+
+- [x] Filesystem scanner, metadata tracking, and SHA-256 hashing
+- [x] Synchronization planner, executor, and conflict resolution
+- [x] Persistent synchronization state (`XDG_STATE_HOME`)
+- [x] Automated unit and remote sync test suite (GoogleTest)
+- [x] TCP-based remote synchronization (`network_server` & `--remote`)
+- [ ] TLS transport encryption
+- [ ] Incremental/block-based & resumable transfers
+- [ ] Concurrent transfers & progress reporting
 
 ## Design Goals
+
 The project focuses on:
+
 - Correctness
 - Clear separation of responsibilities
 - Explicit error handling
