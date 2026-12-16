@@ -56,8 +56,8 @@ protected:
 
         std::thread server([remote = remote_, fd = sv[1]]() {
             Connection conn(fd);
-            while (handle_client_request(conn, remote)) {
-            }
+            bool clean_exit = false;
+            while (handle_client_request(conn, remote, clean_exit)) {}
         });
 
         {
@@ -151,9 +151,10 @@ TEST_F(RemoteSyncFixture, RejectsTraversalPath) {
     int sv[2];
     ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
 
-    std::thread server([remote = remote_, fd = sv[1]]() {
+    bool clean_exit = false;
+    std::thread server([remote = remote_, fd = sv[1], &clean_exit]() {
         Connection conn(fd);
-        while (handle_client_request(conn, remote)) {}
+        while (handle_client_request(conn, remote, clean_exit)) {}
     });
 
     {

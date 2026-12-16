@@ -60,9 +60,10 @@ TEST_F(NetworkCommandsTest, ListEmptyDirectory) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     std::expected<Snapshot, std::string> snap;
@@ -86,9 +87,10 @@ TEST_F(NetworkCommandsTest, ListPopulatedDirectory) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     std::expected<Snapshot, std::string> snap;
@@ -115,9 +117,10 @@ TEST_F(NetworkCommandsTest, HashExistingFile) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     std::optional<std::string> got;
@@ -138,9 +141,10 @@ TEST_F(NetworkCommandsTest, HashRejectsTraversal) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     std::optional<std::string> got;
@@ -150,7 +154,7 @@ TEST_F(NetworkCommandsTest, HashRejectsTraversal) {
     }
     server.join();
 
-    EXPECT_FALSE(server_ok);
+    EXPECT_TRUE(server_ok);
     EXPECT_FALSE(got.has_value());
 }
 
@@ -168,9 +172,10 @@ TEST_F(NetworkCommandsTest, GetPreservesContentAndTimestamp) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     bool client_ok = false;
@@ -204,9 +209,10 @@ TEST_F(NetworkCommandsTest, PutNewNestedFilePreservesContentAndTimestamp) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     bool client_ok = false;
@@ -236,9 +242,10 @@ TEST_F(NetworkCommandsTest, PutRejectsTraversal) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     bool client_ok = false;
@@ -249,7 +256,7 @@ TEST_F(NetworkCommandsTest, PutRejectsTraversal) {
     server.join();
 
     EXPECT_FALSE(client_ok);
-    EXPECT_FALSE(server_ok);
+    EXPECT_TRUE(server_ok);
 }
 
 // Test 8
@@ -262,9 +269,10 @@ TEST_F(NetworkCommandsTest, DeleteExistingFile) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     bool client_ok = false;
@@ -285,9 +293,10 @@ TEST_F(NetworkCommandsTest, DeleteRejectsMissingFile) {
     ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 
     bool server_ok = false;
+    bool clean_exit = false;
     std::thread server([&]() {
         Connection server_conn(fds[0]);
-        server_ok = handle_client_request(server_conn, share_root_);
+        server_ok = handle_client_request(server_conn, share_root_, clean_exit);
     });
 
     bool client_ok = false;
@@ -298,5 +307,5 @@ TEST_F(NetworkCommandsTest, DeleteRejectsMissingFile) {
     server.join();
 
     EXPECT_FALSE(client_ok);
-    EXPECT_FALSE(server_ok);
+    EXPECT_TRUE(server_ok);
 }

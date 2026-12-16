@@ -21,6 +21,12 @@ private:
     int socket_fd_;
 
 public:
+    enum class RecvStatus {
+        Ok,
+        Closed,
+        Error
+    };
+
     explicit Connection(int socket_fd);
     ~Connection();
 
@@ -30,5 +36,6 @@ public:
     bool send_all(const std::string& message);
     bool send_message(const std::string& payload);
     bool receive_exact(char* buffer, std::size_t length);
+    RecvStatus receive_message_status(std::string& payload);
     bool receive_message(std::string& payload);
 };

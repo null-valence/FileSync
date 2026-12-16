@@ -78,10 +78,11 @@ int main(int argc, char* argv[]) {
         }
 
         Connection connection(client_fd);
-        while (handle_client_request(connection, local_dir)) {
-            std::cerr << "request processed\n";
+        bool clean_exit = false;
+        while (handle_client_request(connection, local_dir, clean_exit)) {
+            std::cout << "request processed\n";
         }
-        std::cerr << "client session ended\n";
+        if (!clean_exit) std::cerr << "ERR Client session ended abruptly.\n";
     }
 
     return 0;

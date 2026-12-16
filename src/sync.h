@@ -46,7 +46,8 @@ enum class SyncError {
     DestinationNotFound,
     PermissionDenied,
     FilesystemError,
-    InvalidPath
+    InvalidPath,
+    NetworkError
 };
 
 enum class ChangeStatus {

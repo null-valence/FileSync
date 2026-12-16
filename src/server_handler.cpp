@@ -11,11 +11,17 @@
 #include "roots.h"
 #include "scanner.h"
 
-bool handle_client_request(Connection& connection, const fs::path& share_root) {
+bool handle_client_request(Connection& connection, const fs::path& share_root, bool& clean_exit) {
     std::string message;
-    if (!connection.receive_message(message)) {
-        std::cerr << "Failed to receive request.\n";
-        return false;
+    switch (connection.receive_message_status(message)) {
+        case Connection::RecvStatus::Ok:
+            break;
+        case Connection::RecvStatus::Closed:
+            clean_exit = true;
+            return false;
+        case Connection::RecvStatus::Error:
+            std::cerr << "Failed to receive request.\n";
+            return false;
     }
 
     if (message == "PING") {
@@ -28,21 +34,34 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         return true;
     }
 
+    if (message == "END") {
+        std::cout << "Requested to end session...\n";
+        if (!connection.send_message("Successfully Disconnected.")) {
+            std::cerr << "Failed to send response.\n";
+            return false;
+        }
+        std::cout << "Client session ended successfully.\n";
+        clean_exit = true;
+        return false;
+    }
+
     if (message.starts_with("GET ")) {
         std::string requested_path = message.substr(4);
         if (requested_path.empty()) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         std::optional<fs::path> file_path = resolve_shared_path(share_root, requested_path);
         if (!file_path) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         std::error_code ec;
@@ -50,8 +69,9 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         if (ec) {
             if (!connection.send_message("ERR Failed to access Last modified time.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         if (!connection.send_message(time_to_string(source_time))) {
@@ -66,7 +86,7 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         }
         if (response != "OK") {
             std::cerr << response << '\n';
-            return false;
+            return true;
         }
 
         if (!transfer_file(*file_path, connection)) {
@@ -86,8 +106,9 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         if (!result) {
             if (!connection.send_message(result.error())) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         if (!connection.send_message("OK")) {
@@ -122,24 +143,27 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         if (requested_path.empty()) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         std::optional<fs::path> file_path = resolve_shared_path(share_root, requested_path);
         if (!file_path) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         auto hash = hash_file(*file_path);
         if (!hash) {
             if (!connection.send_message("ERR Hash failed.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         if (!connection.send_message("OK")) {
@@ -158,16 +182,18 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         if (requested_path.empty()) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         std::optional<fs::path> file_path = resolve_shared_path(share_root, requested_path, true);
         if (!file_path) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         std::string response;
@@ -180,8 +206,9 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         if (!source_time) {
             if (!connection.send_message("ERR Invalid file time type.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         if (!connection.send_message("OK")) {
@@ -206,16 +233,18 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         if (requested_path.empty()) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         std::optional<fs::path> file_path = resolve_shared_path(share_root, requested_path, false);
         if (!file_path) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         std::error_code ec;
@@ -223,8 +252,9 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
         if (ec) {
             if (!connection.send_message("ERR File deletion failed.")) {
                 std::cerr << "Failed to send response.\n";
+                return false;
             }
-            return false;
+            return true;
         }
 
         if (!connection.send_message("OK")) {
@@ -236,6 +266,7 @@ bool handle_client_request(Connection& connection, const fs::path& share_root) {
 
     if (!connection.send_message("ERR Unknown command")) {
         std::cerr << "Failed to send response.\n";
+        return false;
     }
-    return false;
+    return true;
 }

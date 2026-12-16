@@ -215,3 +215,18 @@ std::optional<std::string> get_hash(Connection& connection, const fs::path& file
     }
     return response;
 }
+
+bool end_tcp(Connection& connection) {
+    if (!connection.send_message("END")) {
+        std::cerr << "Failed to send request.\n";
+        return false;
+    }
+    std::string response;
+
+    if (!connection.receive_message(response) || response != "Successfully Disconnected.") {
+        std::cerr << "Failed to receive response.\n";
+        return false;
+    }
+    std::cout << "Sync Completed.\n";
+    return true;
+}

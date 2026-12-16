@@ -329,6 +329,10 @@ std::expected<void, SyncError> execute_remote_sync(const std::vector<SyncAction>
             }
         }
     }
+
+    if (!end_tcp(network_conn)) {
+        return std::unexpected(SyncError::NetworkError);
+    }
     return {};
 }
 

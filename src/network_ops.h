@@ -13,3 +13,4 @@ bool get_file(Connection& connection, const fs::path& root, const fs::path file_
 bool put_file(Connection& connection, const fs::path& root, const fs::path& file_path);
 bool delete_remote_file(Connection& connection, const fs::path& file_path);
 std::optional<std::string> get_hash(Connection& connection, const fs::path& file_path);
+bool end_tcp(Connection& connection);
