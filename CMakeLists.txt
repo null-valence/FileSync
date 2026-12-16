@@ -9,83 +9,70 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+add_library(filesync_core STATIC
+    src/connection.cpp
+    src/file_transfer.cpp
+    src/hasher.cpp
+    src/network_ops.cpp
+    src/protocol.cpp
+    src/roots.cpp
+    src/scanner.cpp
+    src/server_handler.cpp
+    src/state.cpp
+    src/sync.cpp
+)
+
+target_include_directories(filesync_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(filesync_core PUBLIC
+    OpenSSL::Crypto
+    Threads::Threads
+)
+
 add_executable(filesync
     src/main.cpp
-    src/scanner.cpp
-    src/sync.cpp
-    src/hasher.cpp
-    src/state.cpp
-    src/roots.cpp
-    src/network_ops.cpp
-    src/connection.cpp
-    src/protocol.cpp
-    src/file_transfer.cpp
 )
+
+target_link_libraries(filesync PRIVATE filesync_core)
 
 add_executable(network_server
     src/network_server.cpp
-    src/connection.cpp
-    src/protocol.cpp
-    src/file_transfer.cpp
-    src/roots.cpp
-    src/scanner.cpp
-    src/hasher.cpp
-    src/server_handler.cpp
 )
 
-# For Testing:
-# add_executable(network_client
-#     src/network_client.cpp
-#     src/connection.cpp
-#     src/protocol.cpp
-#     src/file_transfer.cpp
-#     src/roots.cpp
-#     src/scanner.cpp
-#     src/network_ops.cpp
-# )
-
-target_link_libraries(filesync PRIVATE OpenSSL::Crypto)
-target_link_libraries(network_server PRIVATE OpenSSL::Crypto)
-
+target_link_libraries(network_server PRIVATE filesync_core)
 
 include(FetchContent)
 
-FetchContent_Declare(
-    googletest
+set(FETCHCONTENT_QUIET OFF)
+FetchContent_Declare(googletest
     URL https://github.com/google/googletest/archive/refs/tags/v1.17.0.zip
-    )
-    
-    FetchContent_MakeAvailable(googletest)
-    
-    enable_testing()
-    
-    add_executable(filesync_tests
-    test/sync_test.cpp
-    test/connection_test.cpp
-    test/roots_test.cpp
-    test/network_commands_test.cpp
-    src/sync.cpp
-    src/hasher.cpp
-    src/state.cpp
-    src/scanner.cpp
-    src/roots.cpp
-    src/connection.cpp
-    src/protocol.cpp
-    src/file_transfer.cpp
-    src/server_handler.cpp
-    src/network_ops.cpp
-    test/remote_sync_test.cpp
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
-target_include_directories(filesync_tests PRIVATE src)
+FetchContent_MakeAvailable(googletest)
+    
+enable_testing()
+    
+add_executable(filesync_tests
+    test/connection_test.cpp
+    test/network_commands_test.cpp
+    test/remote_sync_test.cpp
+    test/roots_test.cpp
+    test/sync_test.cpp
+)
 
-target_link_libraries(filesync_tests
-    PRIVATE
+target_link_libraries(filesync_tests PRIVATE
     GTest::gtest_main
-    OpenSSL::Crypto
-    Threads::Threads
+    filesync_core
 )
 
 include(GoogleTest)
 
 gtest_discover_tests(filesync_tests)
+
+target_compile_options(filesync_core PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(filesync PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(network_server PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(filesync_tests PRIVATE -Wall -Wextra -Wpedantic)
