@@ -4,7 +4,6 @@
 #include <charconv>
 
 std::string time_to_string(const fs::file_time_type& ftime) {
-    using Rep = fs::file_time_type::duration::rep;
     std::string serialized_time = std::to_string(ftime.time_since_epoch().count());
     return serialized_time;
 }
