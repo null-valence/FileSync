@@ -47,7 +47,7 @@ protected:
 
     void TearDown() override {
         unsetenv("XDG_STATE_HOME");
-        fs::remove_all(base_);
+        // fs::remove_all(base_);
     }    
 
     void sync_once() {

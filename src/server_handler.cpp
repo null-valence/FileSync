@@ -179,7 +179,15 @@ bool handle_client_request(Connection& connection, const fs::path& share_root, b
 
     if (message.starts_with("PUT ")) {
         std::string requested_path = message.substr(4);
-        if (requested_path.empty()) {
+        fs::path req_path(requested_path);
+        bool has_parent_ref = false;
+        for (const auto& part : req_path) {
+            if (part == "..") {
+                has_parent_ref = true;
+                break;
+            }
+        }
+        if (req_path.empty() || req_path.is_absolute() || has_parent_ref) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
                 return false;
@@ -187,13 +195,28 @@ bool handle_client_request(Connection& connection, const fs::path& share_root, b
             return true;
         }
 
-        std::optional<fs::path> file_path = resolve_shared_path(share_root, requested_path, true);
+        auto check = check_path_type(share_root, req_path);
+        if (!check) {
+            std::string error_type = (check.error().type == Type::FILE) ? "FILE" : "DIR";
+            if (!connection.send_message(error_type + " " + check.error().error_path.string())) {
+                std::cerr << "Failed to send response.\n";
+                return false;
+            }
+            return true;
+        }
+
+        std::optional<fs::path> file_path = resolve_shared_path(share_root, req_path, true);
         if (!file_path) {
             if (!connection.send_message("ERR Invalid path.")) {
                 std::cerr << "Failed to send response.\n";
                 return false;
             }
             return true;
+        }
+
+        if (!connection.send_message("OK")) {
+            std::cerr << "Failed to send response.\n";
+            return false;
         }
 
         std::string response;

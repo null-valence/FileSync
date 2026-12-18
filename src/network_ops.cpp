@@ -9,6 +9,7 @@
 
 #include "network_ops.h"
 #include "protocol.h"
+#include "roots.h"
 
 std::optional<int> connect_tcp(const std::string& host, uint16_t port) {
     addrinfo hints{};
@@ -65,15 +66,14 @@ std::expected<Snapshot, std::string> list_file(Connection& connection) {
     std::size_t map_size;
     try {
         long long size = std::stoll(response);
-        if(size < 0) throw std::out_of_range("");
+        if (size < 0) throw std::out_of_range("");
         map_size = static_cast<std::size_t>(size);
-    }
-    catch (std::exception& e) {
+    } catch (std::exception& e) {
         return std::unexpected("Invalid Snapshot size.\n");
     }
-    
+
     Snapshot snapshot;
-    for(size_t i = 1; i <= map_size; i++) {
+    for (size_t i = 1; i <= map_size; i++) {
         std::string relative_path_key;
         fs::path relative_path;
         uintmax_t size;
@@ -99,7 +99,7 @@ std::expected<Snapshot, std::string> list_file(Connection& connection) {
             last_modified
         }});
     }
-    
+
     return snapshot;
 }
 
@@ -118,7 +118,7 @@ bool get_file(Connection& connection, const fs::path& root, const fs::path file_
         return false;
     }
     auto source_time = string_to_time(response);
-    if(!source_time) {
+    if (!source_time) {
         if (!connection.send_message("ERR Invalid file time type")) {
             std::cerr << "Failed to send response.\n";
         }
@@ -141,10 +141,10 @@ bool get_file(Connection& connection, const fs::path& root, const fs::path file_
     return true;
 }
 
-bool put_file(Connection& connection, const fs::path& root, const fs::path& file_path) {
+bool put_file(Connection& connection, const fs::path& root, const fs::path& file_path, const fs::path& remote_root) {
     std::error_code ec;
     fs::file_time_type source_time = fs::last_write_time(root / file_path, ec);
-    if(ec) {
+    if (ec) {
         std::cerr << "Failed to access Last modified time\n";
         return false;
     }
@@ -153,11 +153,32 @@ bool put_file(Connection& connection, const fs::path& root, const fs::path& file
         std::cerr << "Failed to send request.\n";
         return false;
     }
+
+    std::string response;
+    if (!connection.receive_message(response)) {
+        std::cerr << "Failed to receive response.\n";
+        return false;
+    }
+    if (response != "OK") {
+        if (response.starts_with("ERR ")) {
+            std::cerr << response << '\n';
+        } else if (response.starts_with("DIR ") || response.starts_with("FILE ")) {
+            const bool is_dir = response.starts_with("DIR ");
+            const std::string error_path = response.substr(is_dir ? 4 : 5);
+            std::cerr << "Error: File type conflict detected.\nPath: "
+                      << error_path << '\n'
+                      << (is_dir ? remote_root : root) << ": Directory\n"
+                      << (is_dir ? root : remote_root) << ": Regular file\nSynchronization aborted.\n";
+        } else {
+            std::cerr << "Unexpected server response: " << response << '\n';
+        }
+        return false;
+    }
+
     if (!connection.send_message(time_to_string(source_time))) {
         std::cerr << "Failed to send Last modified time.\n";
         return false;
     }
-    std::string response;
     if (!connection.receive_message(response)) {
         std::cerr << "Failed to receive response.\n";
         return false;
@@ -167,14 +188,14 @@ bool put_file(Connection& connection, const fs::path& root, const fs::path& file
         return false;
     }
     if (!transfer_file(root / file_path, connection)) {
-        std::cerr << "File reception failed.\n";
+        std::cerr << "File transfer failed.\n";
         return false;
     }
     if (!connection.receive_message(response) || response != "OK") {
         std::cerr << "Failed to receive response.\n";
         return false;
     }
-    
+
     return true;
 }
 
@@ -193,7 +214,7 @@ bool delete_remote_file(Connection& connection, const fs::path& file_path) {
         std::cerr << response << "\n";
         return false;
     }
-    
+
     return true;
 }
 
@@ -208,7 +229,7 @@ std::optional<std::string> get_hash(Connection& connection, const fs::path& file
         std::cerr << "Failed to receive response.\n";
         return std::nullopt;
     }
-    
+
     if (!connection.receive_message(response)) {
         std::cerr << "Failed to receive hash.\n";
         return std::nullopt;
@@ -227,6 +248,6 @@ bool end_tcp(Connection& connection) {
         std::cerr << "Failed to receive response.\n";
         return false;
     }
-    std::cout << "Sync Completed.\n";
+    std::cout << response << '\n';
     return true;
 }

@@ -3,6 +3,7 @@
 #include "sync.h"
 #include "hasher.h"
 #include "network_ops.h"
+#include "roots.h"
 
 void print_sync_plan(const std::vector<SyncAction>& actions) {
     for(const auto& action : actions) {
@@ -10,11 +11,11 @@ void print_sync_plan(const std::vector<SyncAction>& actions) {
             case ActionType::Copy:
                 std::cout << "Copy";
                 break;
-            
+
             case ActionType::Delete:
                 std::cout << "Delete";
                 break;
-            
+
             case ActionType::Update:
                 std::cout << "Update";
                 break;
@@ -25,21 +26,29 @@ void print_sync_plan(const std::vector<SyncAction>& actions) {
 }
 
 void print_sync_error(SyncError error) {
-    switch(error) {
+    switch (error) {
         case SyncError::SourceNotFound:
             std::cerr << "Source file was not found\n";
             break;
-        
+
         case SyncError::DestinationNotFound:
             std::cerr << "Destination was not found\n";
             break;
-        
+
         case SyncError::PermissionDenied:
-            std::cerr << "Permission denied";
+            std::cerr << "Permission denied\n";
+            break;
+
+        case SyncError::InvalidPath:
+            std::cerr << "Invalid path\n";
+            break;
+
+        case SyncError::NetworkError:
+            std::cerr << "Network error\n";
             break;
 
         default:
-            std::cerr << "Filesystem error";
+            std::cerr << "Filesystem error\n";
             break;
     }
 }
@@ -61,7 +70,7 @@ std::expected<void, SyncError> copy_file_to_destination(const fs::path& source, 
 
     fs::create_directories(destination.parent_path(), ec);
     if(ec) return std::unexpected(classify_error(ec, PathRole::Destination));
-    
+
     fs::path temp_file = destination.parent_path() / (".filesync-" + destination.filename().string() + ".tmp");
     fs::copy_file(source, temp_file, ec);
     if(ec) return std::unexpected(classify_error(ec, PathRole::Source));
@@ -183,7 +192,7 @@ std::expected<bool, SyncError> has_symlink_component(const fs::path& root, const
 std::expected<void, SyncError> execute_sync(const std::vector<SyncAction>& actions, const fs::path& rootA, const fs::path& rootB) {
     fs::path source_root;
     fs::path destination_root;
-    
+
     for(const auto& action : actions) {
         if(action.direction == SyncDirection::AtoB) {
             source_root = rootA;
@@ -203,7 +212,7 @@ std::expected<void, SyncError> execute_sync(const std::vector<SyncAction>& actio
 
                 if(!symlink_result_source) return std::unexpected(symlink_result_source.error());
                 if(!symlink_result_deestination) return std::unexpected(symlink_result_deestination.error());
-                
+
                 if(*symlink_result_source || *symlink_result_deestination) {
                     std::cerr << "Symlink or unsafe path detected\n";
                     return std::unexpected(SyncError::InvalidPath);
@@ -222,7 +231,7 @@ std::expected<void, SyncError> execute_sync(const std::vector<SyncAction>& actio
                 auto symlink_result_deestination = has_symlink_component(destination_root, action.relative_path);
 
                 if(!symlink_result_deestination) return std::unexpected(symlink_result_deestination.error());
-                
+
                 if(*symlink_result_deestination) {
                     std::cerr << "Symlink or unsafe path detected\n";
                     return std::unexpected(SyncError::InvalidPath);
@@ -243,7 +252,7 @@ std::expected<void, SyncError> execute_sync(const std::vector<SyncAction>& actio
 
                 if(!symlink_result_source) return std::unexpected(symlink_result_source.error());
                 if(!symlink_result_deestination) return std::unexpected(symlink_result_deestination.error());
-                
+
                 if(*symlink_result_source || *symlink_result_deestination) {
                     std::cerr << "Symlink or unsafe path detected\n";
                     return std::unexpected(SyncError::InvalidPath);
@@ -313,10 +322,20 @@ std::expected<void, SyncError> execute_remote_sync(const std::vector<SyncAction>
                 }
 
                 if (action.direction == SyncDirection::AtoB) {
-                    if (!put_file(network_conn, rootA, action.relative_path)) {
+                    if (!put_file(network_conn, rootA, action.relative_path, rootB)) {
                         return std::unexpected(SyncError::FilesystemError);
                     }
                 }else {
+                    auto check = check_path_type(rootA, action.relative_path);
+                    if (!check) {
+                        std::cerr << "Error: File type conflict detected.\nPath: "
+                                  << check.error().error_path.string() << '\n'
+                                  << (check.error().type == Type::DIR ? rootA : rootB) << ": Directory\n"
+                                  << (check.error().type == Type::DIR ? rootB : rootA) << ": Regular file\nSynchronization aborted.\n";
+
+                        return std::unexpected(SyncError::FilesystemError);
+                    }
+
                     if (!get_file(network_conn, rootA, action.relative_path)) {
                         return std::unexpected(SyncError::FilesystemError);
                     }

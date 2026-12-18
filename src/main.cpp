@@ -52,7 +52,7 @@ int main(int argc, char* argv[]) {
     if (!parse_args(argc, argv, cfg)) {
         return 1;
     }
-    
+
     try {
         std::optional<Connection> remote_conn;
 
@@ -134,7 +134,7 @@ int main(int argc, char* argv[]) {
         if(!cfg.is_remote) {
             std::string folderA_name = cfg.rootA.filename();
             std::string folderB_name = cfg.rootB.filename();
-        
+
             snapshotA = scan_directory(cfg.rootA, cfg.rootB, folderA_name, folderB_name);
             snapshotB = scan_directory(cfg.rootB, cfg.rootA, folderB_name, folderA_name);
             if(!snapshotA) {
@@ -158,7 +158,7 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
         }
-        
+
         SyncPlanResult result;
         if(cfg.is_remote) result = plan_sync(*snapshotA, *snapshotB, state, cfg.rootA, cfg.remote_id, &(*remote_conn));
         else result = plan_sync(*snapshotA, *snapshotB, state, cfg.rootA, cfg.rootB);
@@ -176,12 +176,17 @@ int main(int argc, char* argv[]) {
         const auto& plan = *result;
 
         print_sync_plan(plan.actions);
-        
+
         std::expected<void, SyncError> execute_result = cfg.is_remote
             ? execute_remote_sync(plan.actions, cfg.rootA, cfg.remote_id, *remote_conn)
             : execute_sync(plan.actions, cfg.rootA, cfg.rootB);
 
         if (!execute_result) {
+            if (cfg.is_remote && execute_result.error() != SyncError::NetworkError) {
+                if (!end_tcp(*remote_conn)) {
+                    std::cerr << "Failed to disconnect\n";
+                }
+            }
             std::cerr << "Synchronization failed: ";
             print_sync_error(execute_result.error());
             return 1;

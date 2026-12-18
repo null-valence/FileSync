@@ -169,7 +169,9 @@ TEST(RootsTest, RejectDirectoryNew) {
     fs::remove_all(root);
     fs::create_directories(root / "A");
 
-    ASSERT_EQ(resolve_shared_path(root, "A", true), std::nullopt);
+    auto check = check_path_type(root, "A");
+    ASSERT_TRUE(!check);
+    EXPECT_EQ(check.error().type, Type::DIR);
     fs::remove_all(root);
 }
 

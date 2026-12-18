@@ -55,15 +55,15 @@ bool validate_roots(fs::path& rootA, fs::path& rootB) {
 }
 
 std::optional<fs::path> resolve_shared_path(const fs::path& shared_root, const fs::path& requested_path, bool new_file) {
-    if (requested_path.empty() ||requested_path.is_absolute()) return std::nullopt;
-    for(const auto& part : requested_path) {
-        if(part == "..") return std::nullopt;
+    if (requested_path.empty() || requested_path.is_absolute()) return std::nullopt;
+    for (const auto& part : requested_path) {
+        if (part == "..") return std::nullopt;
     }
-    
+
     std::error_code ec;
     fs::path root = fs::canonical(shared_root, ec);
-    if(ec || !fs::is_directory(root, ec) || ec) return std::nullopt;
-    
+    if (ec || !fs::is_directory(root, ec) || ec) return std::nullopt;
+
     fs::path current = root;
     for (const auto& part : requested_path) {
         if (part.empty() || part == ".") continue;
@@ -85,10 +85,44 @@ std::optional<fs::path> resolve_shared_path(const fs::path& shared_root, const f
     if (!new_file) {
         bool regular = fs::is_regular_file(resolved, ec);
         if (ec || !regular) return std::nullopt;
-    }else if (fs::exists(resolved, ec) && !ec) {
-        bool dir = fs::is_directory(resolved, ec);
-        if (ec || dir) return std::nullopt;
     }
-    
+
     return resolved;
+}
+
+std::expected<void, ErrorPathType> check_path_type(const fs::path& root, const fs::path& relative_path) {
+    std::error_code ec;
+    fs::path canonical_root = fs::canonical(root, ec);
+    if (ec || !fs::is_directory(canonical_root, ec) || ec) {
+        return {};
+    }
+
+    fs::path current = canonical_root;
+    fs::path rel_current;
+
+    for (const auto& part : relative_path.parent_path()) {
+        if (part.empty() || part == ".") continue;
+        current /= part;
+        rel_current /= part;
+        auto status = fs::symlink_status(current, ec);
+        if (ec || fs::is_symlink(status)) {
+            return {};
+        }
+        if (fs::is_regular_file(status)) {
+            return std::unexpected(ErrorPathType{
+                Type::FILE,
+                rel_current
+            });
+        }
+    }
+
+    auto status = fs::symlink_status(canonical_root / relative_path, ec);
+    if (!ec && fs::is_directory(status)) {
+        return std::unexpected(ErrorPathType{
+            Type::DIR,
+            relative_path
+        });
+    }
+
+    return {};
 }
