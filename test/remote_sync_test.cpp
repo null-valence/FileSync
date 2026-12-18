@@ -3,6 +3,8 @@
 #include <unistd.h>
 
 #include <iostream>
+#include <vector>
+#include <expected>
 #include <unordered_set>
 #include <cstdlib>
 #include <filesystem>
@@ -313,4 +315,54 @@ TEST_F(RemoteSyncFixture, ConflictResolutionChooseSkip) {
 
     EXPECT_EQ(read_file(local_ / "shared.txt"), "local-version\n");
     EXPECT_EQ(read_file(remote_ / "shared.txt"), "remote-version\n");
+}
+
+// Test 10
+TEST_F(RemoteSyncFixture, PutRejectsEmptyRemoteDirectory) {
+    write_file(local_ / "x", "local file");
+    fs::create_directories(remote_ / "x");
+
+    int sv[2]{-1, -1};
+    ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
+
+    bool clean_exit = false;
+    std::thread server([remote = remote_, fd = sv[1], &clean_exit]() {
+        Connection conn(fd);
+        while (handle_client_request(conn, remote, clean_exit)) {}
+    });
+
+    std::expected<void, SyncError> result;
+    bool ended_cleanly = false;
+    std::string err;
+    {
+        Connection client(sv[0]);
+        const std::vector<SyncAction> actions{
+            {ActionType::Copy, SyncDirection::AtoB, "x"}
+        };
+
+        testing::internal::CaptureStderr();
+        result = execute_remote_sync(actions, local_, remote_, client);
+        err = testing::internal::GetCapturedStderr();
+        ended_cleanly = end_tcp(client);
+    }
+
+    server.join();
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), SyncError::FilesystemError);
+    EXPECT_TRUE(ended_cleanly);
+    EXPECT_TRUE(clean_exit);
+    EXPECT_TRUE(fs::is_directory(remote_ / "x"));
+    EXPECT_TRUE(fs::is_regular_file(local_ / "x"));
+    EXPECT_EQ(read_file(local_ / "x"), "local file");
+
+    std::ostringstream expected_remote;
+    expected_remote << remote_ << ": Directory";
+    std::ostringstream expected_local;
+    expected_local << local_ << ": Regular file";
+
+    EXPECT_NE(err.find("File type conflict detected"), std::string::npos);
+    EXPECT_NE(err.find("Path: x"), std::string::npos);
+    EXPECT_NE(err.find(expected_remote.str()), std::string::npos);
+    EXPECT_NE(err.find(expected_local.str()), std::string::npos);
 }
